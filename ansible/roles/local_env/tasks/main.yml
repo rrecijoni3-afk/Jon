@@ -1,0 +1,22 @@
+---
+- name: Verifiko instalimin e Docker
+  command: docker --version
+  register: docker_check
+  changed_when: false
+
+- name: Verifiko instalimin e kubectl
+  command: kubectl version --client
+  register: kubectl_check
+  changed_when: false
+
+- name: Verifiko nese Kind ose Minikube ekziston
+  shell: command -v kind || command -v minikube
+  register: k8s_tool
+  changed_when: false
+
+- name: Bootstrap Kind Cluster
+  shell: |
+    kind get clusters | grep -q "^kind$" || kind create cluster --name kind
+  when: "'kind' in k8s_tool.stdout"
+  register: kind_cluster
+  changed_when: kind_cluster.rc == 0

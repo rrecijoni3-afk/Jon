@@ -1,0 +1,23 @@
+replicaCount: 2
+
+image:
+  repository: localhost:5001/api-service
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 5000
+
+env:
+  appVersion: "1.0.0"
+  dbHost: "postgres"
+
+resources:
+  limits:
+    cpu: 200m
+    memory: 256Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi

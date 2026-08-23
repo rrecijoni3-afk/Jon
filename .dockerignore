@@ -1,0 +1,11 @@
+.git
+.gitignore
+*.md
+terraform/
+ansible/
+jenkins/
+k8s/
+helm/
+__pycache__/
+*.pyc
+sbom-*.json

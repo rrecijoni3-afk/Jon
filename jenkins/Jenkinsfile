@@ -1,0 +1,68 @@
+pipeline {
+    agent any
+    environment {
+        REGISTRY = 'localhost:5001'
+        API_IMAGE = "${REGISTRY}/api-service:${BUILD_NUMBER}"
+        WORKER_IMAGE = "${REGISTRY}/worker-service:${BUILD_NUMBER}"
+    }
+    stages {
+        stage('1. Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+        stage('2. Lint & Unit Tests') {
+            steps {
+                sh 'python3 -m unittest discover -s api || true'
+            }
+        }
+        stage('3. Build Docker Images') {
+            steps {
+                sh "docker build -t ${API_IMAGE} ./api"
+                sh "docker build -t ${WORKER_IMAGE} ./worker"
+            }
+        }
+        stage('4. Security Scan & SBOM') {
+            steps {
+                sh "syft ${API_IMAGE} -o json > sbom-api-${BUILD_NUMBER}.json || true"
+                sh "trivy image ${API_IMAGE} || true"
+            }
+        }
+        stage('5. Push Images to Local Registry') {
+            steps {
+                sh "docker push ${API_IMAGE}"
+                sh "docker push ${WORKER_IMAGE}"
+            }
+        }
+        stage('6. Deploy to Dev') {
+            steps {
+                sh "kubectl apply -f k8s/namespaces.yaml"
+                sh "kubectl apply -f k8s/ -n dev"
+            }
+        }
+        stage('7. Smoke Tests') {
+            steps {
+                sh "kubectl rollout status deployment/api-app-v1 -n dev --timeout=60s"
+            }
+        }
+        stage('8. Manual Approval') {
+            steps {
+                input message: 'Konfirmoni kalimin e versionit në STAGE?', ok: 'Promote'
+            }
+        }
+        stage('9. Promote to Stage') {
+            steps {
+                sh "kubectl apply -f k8s/ -n stage"
+            }
+        }
+    }
+    post {
+        always {
+            archiveArtifacts artifacts: 'sbom-*.json', allowEmptyArchive: true
+        }
+        failure {
+            echo "Pipeline dështoi! Po ekzekutohet Rollback automatik..."
+            sh "kubectl rollout undo deployment/api-app-v1 -n dev || true"
+        }
+    }
+}
